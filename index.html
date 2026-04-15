@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Performance Tracker – Productivity Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ─────────────────────────────────────────────
+       CSS CUSTOM PROPERTIES (light & dark modes)
+    ───────────────────────────────────────────── */
+    :root {
+      --bg:         #eef6f0;
+      --bg2:        #ddf0e3;
+      --surface:    #ffffff;
+      --surface2:   #f4fbf6;
+      --border:     #c3e6cc;
+      --primary:    #2d6a4f;
+      --primary-lt: #52b788;
+      --primary-dk: #1b4332;
+      --accent:     #74c69d;
+      --accent2:    #b7e4c7;
+      --text:       #1b3a2c;
+      --text-muted: #52796f;
+      --text-inv:   #ffffff;
+      --shadow:     0 4px 24px rgba(45,106,79,.10);
+      --shadow-lg:  0 12px 48px rgba(45,106,79,.16);
+      --radius:     18px;
+      --radius-sm:  10px;
+      --streak:     #e76f51;
+      --danger:     #d62828;
+    }
+    [data-theme="dark"] {
+      --bg:         #0d1f12;
+      --bg2:        #0a1a0e;
+      --surface:    #132218;
+      --surface2:   #1a2e1f;
+      --border:     #1f3d28;
+      --primary:    #52b788;
+      --primary-lt: #74c69d;
+      --primary-dk: #95d5b2;
+      --accent:     #40916c;
+      --accent2:    #2d6a4f;
+      --text:       #d8f3dc;
+      --text-muted: #74c69d;
+      --text-inv:   #0d1f12;
+      --shadow:     0 4px 24px rgba(0,0,0,.40);
+      --shadow-lg:  0 12px 48px rgba(0,0,0,.55);
+    }
+
+    /* ─────────────────── RESET & BASE ─────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      transition: background .3s, color .3s;
+      overflow-x: hidden;
+    }
+
+    /* ─────────────────── NOISE TEXTURE ─────────────────── */
+    body::before {
+      content:'';
+      position:fixed; inset:0; z-index:0; pointer-events:none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      background-size: 200px;
+      opacity: .5;
+    }
+
+    /* ─────────────────── SCROLLBAR ─────────────────── */
+    ::-webkit-scrollbar { width:6px; }
+    ::-webkit-scrollbar-track { background:var(--bg2); }
+    ::-webkit-scrollbar-thumb { background:var(--accent); border-radius:99px; }
+
+    /* ─────────────────── TYPOGRAPHY ─────────────────── */
+    h1,h2,h3 { font-family: 'DM Serif Display', serif; line-height:1.15; }
+    h1 { font-size: clamp(2rem,5vw,3rem); }
+    h2 { font-size: clamp(1.3rem,3vw,1.8rem); }
+    h3 { font-size: 1.15rem; }
+    /* MOBILE: Improve readability on small screens */
+    @media(max-width:480px) {
+      h1 { font-size: clamp(1.5rem,4vw,2.2rem); }
+      h2 { font-size: clamp(1.1rem,3vw,1.5rem); }
+      h3 { font-size: 1rem; }
+      body { font-size: 14px; }
+    }
+
+    /* ─────────────────── UTILITY ─────────────────── */
+    .hidden { display:none !important; }
+    .flex { display:flex; }
+    .gap-sm { gap:8px; }
+    .gap-md { gap:14px; }
+
+    /* ─────────────────────────────────────────────
+       AUTH SCREEN
+    ───────────────────────────────────────────── */
+    #auth-screen {
+      min-height:100vh;
+      display:flex; align-items:center; justify-content:center;
+      position:relative; z-index:1;
+    }
+    .auth-bg-decor {
+      position:fixed; inset:0; z-index:0; pointer-events:none;
+      overflow:hidden;
+    }
+    .auth-bg-decor span {
+      position:absolute; border-radius:50%;
+      background: radial-gradient(circle, var(--accent2) 0%, transparent 70%);
+      opacity:.45; animation: float 8s ease-in-out infinite;
+    }
+    .auth-bg-decor span:nth-child(1){width:420px;height:420px;top:-80px;left:-100px;animation-delay:0s;}
+    .auth-bg-decor span:nth-child(2){width:280px;height:280px;bottom:60px;right:-60px;animation-delay:-3s;}
+    .auth-bg-decor span:nth-child(3){width:180px;height:180px;top:50%;left:60%;animation-delay:-5s;}
+    @keyframes float {
+      0%,100%{transform:translateY(0) scale(1);}
+      50%{transform:translateY(-22px) scale(1.04);}
+    }
+
+    .auth-card {
+      background: var(--surface);
+      border:1.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      padding: 44px 40px 40px;
+      width: 100%; max-width: 420px;
+      position:relative; z-index:1;
+      animation: slideUp .5s cubic-bezier(.22,1,.36,1) both;
+    }
+    @keyframes slideUp {
+      from { opacity:0; transform:translateY(28px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .auth-logo {
+      display:flex; align-items:center; gap:10px;
+      margin-bottom:28px;
+    }
+    .auth-logo .leaf {
+      width:38px; height:38px;
+      background: linear-gradient(135deg, var(--primary-lt), var(--primary));
+      border-radius:50% 50% 50% 10px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:20px; flex-shrink:0;
+    }
+    .auth-logo h1 { font-size:1.75rem; color:var(--primary); }
+    .auth-logo small { display:block; font-family:'DM Sans',sans-serif; font-size:.7rem; color:var(--text-muted); font-weight:300; letter-spacing:.05em; text-transform:uppercase; margin-top:-2px; }
+
+    .tab-switcher {
+      display:flex; gap:4px; background:var(--bg2);
+      border-radius:var(--radius-sm); padding:4px; margin-bottom:26px;
+    }
+    .tab-btn {
+      flex:1; padding:9px; border:none; border-radius:7px;
+      background:transparent; color:var(--text-muted);
+      font-family:'DM Sans',sans-serif; font-size:.9rem; font-weight:500;
+      cursor:pointer; transition:all .2s;
+    }
+    .tab-btn.active {
+      background:var(--surface); color:var(--primary);
+      box-shadow:0 2px 8px rgba(45,106,79,.12);
+    }
+
+    .form-group { margin-bottom:18px; }
+    .form-group label {
+      display:block; font-size:.82rem; font-weight:600;
+      color:var(--text-muted); margin-bottom:7px; letter-spacing:.04em; text-transform:uppercase;
+    }
+    .form-group input {
+      width:100%; padding:13px 16px;
+      border:1.5px solid var(--border);
+      border-radius:var(--radius-sm);
+      background:var(--bg2);
+      color:var(--text); font-family:'DM Sans',sans-serif; font-size:.95rem;
+      outline:none; transition:border-color .2s, box-shadow .2s;
+    }
+    .form-group input:focus {
+      border-color:var(--primary-lt);
+      box-shadow:0 0 0 3px rgba(82,183,136,.18);
+    }
+    .form-error {
+      color:var(--danger); font-size:.82rem; margin-top:6px;
+      animation:shake .3s ease;
+    }
+    @keyframes shake {
+      0%,100%{transform:translateX(0);}
+      25%{transform:translateX(-6px);}
+      75%{transform:translateX(6px);}
+    }
+    .btn-primary {
+      width:100%; padding:14px;
+      background: linear-gradient(135deg, var(--primary-lt), var(--primary));
+      border:none; border-radius:var(--radius-sm);
+      color:#fff; font-family:'DM Sans',sans-serif; font-size:1rem; font-weight:600;
+      cursor:pointer; letter-spacing:.02em;
+      transition:transform .15s, box-shadow .15s;
+      box-shadow:0 4px 16px rgba(45,106,79,.30);
+    }
+    .btn-primary:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(45,106,79,.38); }
+    .btn-primary:active { transform:translateY(0); }
+
+    /* ─────────────────────────────────────────────
+       MAIN APP LAYOUT
+    ───────────────────────────────────────────── */
+    #app { display:none; min-height:100vh; position:relative; z-index:1; }
+    #app.visible { display:block; }
+
+    /* TOPBAR */
+    .topbar {
+      background: var(--surface);
+      border-bottom:1.5px solid var(--border);
+      padding:0 32px;
+      height:66px;
+      display:flex; align-items:center; justify-content:space-between;
+      position:sticky; top:0; z-index:100;
+      box-shadow:0 2px 12px rgba(45,106,79,.07);
+      backdrop-filter:blur(12px);
+    }
+    /* MOBILE: Topbar responsive */
+    @media(max-width:768px) {
+      .topbar { padding:0 16px; height:58px; }
+    }
+    @media(max-width:480px) {
+      .topbar { padding:0 12px; height:54px; gap:8px; }
+    }
+    .topbar-left { display:flex; align-items:center; gap:14px; }
+    .topbar-logo {
+      width:34px; height:34px;
+      background: linear-gradient(135deg, var(--primary-lt), var(--primary));
+      border-radius:50% 50% 50% 10px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:17px;
+    }
+    .topbar-title { font-family:'DM Serif Display',serif; font-size:1.35rem; color:var(--primary); }
+    /* MOBILE: Hide title on very small screens, show icon only */
+    @media(max-width:480px) {
+      .topbar-title { font-size:1.1rem; }
+    }
+    .topbar-right { display:flex; align-items:center; gap:12px; }
+    .topbar-greeting { font-size:.88rem; color:var(--text-muted); }
+    /* MOBILE: Adjust greeting text */
+    @media(max-width:600px) {
+      .topbar-greeting { font-size:.75rem; }
+    }
+    @media(max-width:480px) {
+      .topbar-greeting { display:none; }
+    }
+    .topbar-greeting strong { color:var(--text); }
+
+    .icon-btn {
+      width:38px; height:38px; border:1.5px solid var(--border);
+      border-radius:var(--radius-sm); background:var(--surface2);
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; font-size:17px;
+      transition:background .2s, border-color .2s, transform .15s;
+      color:var(--text);
+    }
+    /* MOBILE: Make icons more tappable */
+    @media(max-width:480px) {
+      .icon-btn { width:36px; height:36px; font-size:16px; }
+    }
+    .icon-btn:hover { background:var(--accent2); border-color:var(--primary-lt); transform:scale(1.07); }
+
+    /* MAIN GRID */
+    .main-grid {
+      max-width:1300px; margin:0 auto;
+      padding:32px 24px 64px;
+      display:grid;
+      grid-template-columns:1fr 340px;
+      gap:26px;
+    }
+    @media(max-width:960px){ .main-grid{ grid-template-columns:1fr; } }
+    /* MOBILE: Reduce padding and gaps */
+    @media(max-width:768px) {
+      .main-grid { padding:20px 16px 48px; gap:20px; }
+    }
+    @media(max-width:480px) {
+      .main-grid { padding:16px 12px 40px; gap:16px; }
+    }
+
+    /* ─────────── CARD ─────────── */
+    .card {
+      background:var(--surface);
+      border:1.5px solid var(--border);
+      border-radius:var(--radius);
+      padding:26px;
+      box-shadow:var(--shadow);
+      transition:box-shadow .25s;
+    }
+    /* MOBILE: Reduce card padding */
+    @media(max-width:768px) {
+      .card { padding:20px; border-radius:14px; }
+    }
+    @media(max-width:480px) {
+      .card { padding:16px; border-radius:12px; }
+    }
+    .card:hover { box-shadow:var(--shadow-lg); }
+    .card-title {
+      font-family:'DM Serif Display',serif;
+      font-size:1.15rem; color:var(--primary);
+      margin-bottom:20px;
+      display:flex; align-items:center; gap:8px;
+    }
+    .card-title .icon { font-size:1.1rem; }
+
+    /* ─────────── STAT BADGES ─────────── */
+    .stats-row {
+      display:grid; grid-template-columns:repeat(3,1fr);
+      gap:14px; margin-bottom:26px;
+    }
+    /* MOBILE: Stack stats into 2 columns on tablet, 1 on mobile */
+    @media(max-width:768px) {
+      .stats-row { grid-template-columns:repeat(2,1fr); gap:12px; }
+    }
+    @media(max-width:480px) {
+      .stats-row { grid-template-columns:1fr; gap:10px; }
+    }
+    .stat-card {
+      background: linear-gradient(135deg, var(--surface2), var(--surface));
+      border:1.5px solid var(--border);
+      border-radius:var(--radius-sm);
+      padding:18px 16px 14px;
+      text-align:center;
+      transition:transform .2s;
+    }
+    /* MOBILE: Increase stat card padding */
+    @media(max-width:480px) {
+      .stat-card { padding:20px 14px 16px; }
+    }
+    .stat-card:hover { transform:translateY(-3px); }
+    .stat-card .stat-val {
+      font-family:'DM Serif Display',serif;
+      font-size:2rem; color:var(--primary);
+      line-height:1.1;
+    }
+    /* MOBILE: Scale down stat values on small screens */
+    @media(max-width:480px) {
+      .stat-card .stat-val { font-size:1.6rem; }
+    }
+    .stat-card .stat-label {
+      font-size:.73rem; color:var(--text-muted);
+      text-transform:uppercase; letter-spacing:.06em;
+      margin-top:4px;
+    }
+    .stat-card.streak .stat-val { color:var(--streak); }
+
+    /* ─────────── TASK INPUT ─────────── */
+    .task-input-row {
+      display:flex; gap:10px; margin-bottom:20px;
+    }
+    /* MOBILE: Stack input and button on small screens */
+    @media(max-width:480px) {
+      .task-input-row { flex-wrap:wrap; gap:8px; }
+    }
+    .task-input-row input {
+      flex:1; padding:12px 16px;
+      border:1.5px solid var(--border);
+      border-radius:var(--radius-sm);
+      background:var(--bg2); color:var(--text);
+      font-family:'DM Sans',sans-serif; font-size:.93rem;
+      outline:none; transition:border-color .2s, box-shadow .2s;
+      min-height:44px;
+    }
+    /* MOBILE: Make input full width */
+    @media(max-width:480px) {
+      .task-input-row input { flex:1 0 100%; padding:14px 14px; font-size:16px; }
+    }
+    .task-input-row input:focus {
+      border-color:var(--primary-lt);
+      box-shadow:0 0 0 3px rgba(82,183,136,.18);
+    }
+    .btn-add {
+      padding:12px 20px; border:none;
+      border-radius:var(--radius-sm);
+      background: linear-gradient(135deg, var(--primary-lt), var(--primary));
+      color:#fff; font-family:'DM Sans',sans-serif; font-weight:600; font-size:.92rem;
+      cursor:pointer; white-space:nowrap;
+      transition:transform .15s, box-shadow .15s;
+      box-shadow:0 3px 12px rgba(45,106,79,.28);
+      min-height:44px;
+    }
+    /* MOBILE: Make button full width and tappable */
+    @media(max-width:480px) {
+      .btn-add { flex:1 0 100%; padding:14px 16px; font-size:.95rem; min-height:48px; }
+    }
+    .btn-add:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(45,106,79,.36); }
+
+    /* ─────────── TASK LIST ─────────── */
+    .task-list { display:flex; flex-direction:column; gap:9px; }
+    .task-item {
+      display:flex; align-items:center; gap:12px;
+      padding:13px 16px;
+      background:var(--surface2);
+      border:1.5px solid var(--border);
+      border-radius:var(--radius-sm);
+      transition:all .22s;
+      animation: taskIn .3s cubic-bezier(.22,1,.36,1) both;
+      min-height:44px;
+    }
+    /* MOBILE: Increase task item height */
+    @media(max-width:480px) {
+      .task-item { padding:14px 14px; min-height:48px; }
+    }
+    @keyframes taskIn {
+      from { opacity:0; transform:translateX(-14px); }
+      to   { opacity:1; transform:translateX(0); }
+    }
+    .task-item:hover { border-color:var(--primary-lt); background:var(--accent2); }
+    .task-item .task-dot {
+      width:8px; height:8px; border-radius:50%;
+      background:var(--primary-lt); flex-shrink:0;
+    }
+    .task-item .task-name {
+      flex:1; font-size:.93rem; color:var(--text);
+    }
+    .task-item .task-name input {
+      width:100%; border:none; background:transparent;
+      color:var(--text); font-family:'DM Sans',sans-serif; font-size:.93rem;
+      outline:none;
+    }
+    .task-actions { display:flex; gap:6px; }
+    .task-actions button {
+      width:28px; height:28px; border:none; border-radius:7px;
+      cursor:pointer; font-size:13px;
+      display:flex; align-items:center; justify-content:center;
+      transition:background .18s, transform .15s;
+    }
+    .btn-edit { background:rgba(82,183,136,.15); color:var(--primary); }
+    .btn-edit:hover { background:rgba(82,183,136,.3); transform:scale(1.1); }
+    .btn-delete { background:rgba(214,40,40,.1); color:var(--danger); }
+    .btn-delete:hover { background:rgba(214,40,40,.22); transform:scale(1.1); }
+
+    /* ─────────── WEEKLY TABLE ─────────── */
+    .table-wrap {
+      overflow-x:auto;
+      -webkit-overflow-scrolling:touch;
+      border-radius:var(--radius-sm);
+    }
+    table {
+      width:100%; border-collapse:separate; border-spacing:0;
+      min-width:520px;
+    }
+    thead th {
+      padding:10px 8px; font-size:.75rem; font-weight:600;
+      color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em;
+      text-align:center; background:var(--surface2);
+    }
+    thead th:first-child {
+      text-align:left; padding-left:14px;
+      border-radius:var(--radius-sm) 0 0 0;
+    }
+    thead th:last-child { border-radius:0 var(--radius-sm) 0 0; }
+    tbody tr { transition:background .15s; }
+    tbody tr:hover td { background:var(--accent2); }
+    tbody td {
+      padding:11px 8px; border-bottom:1px solid var(--border);
+      text-align:center; font-size:.88rem; color:var(--text-muted);
+      transition:background .15s;
+    }
+    tbody td:first-child {
+      text-align:left; padding-left:14px; color:var(--text);
+      font-weight:500; font-size:.9rem;
+      max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
+
+    /* Checkbox cell */
+    .check-cell {
+      width:32px; height:32px; margin:auto;
+      border:2px solid var(--border); border-radius:8px;
+      display:flex; align-items:center; justify-content:center;
+      cursor:pointer; font-size:15px;
+      transition:all .18s;
+      background:var(--surface2);
+      min-width:40px;
+      min-height:40px;
+    }
+    /* MOBILE: Make checkboxes more tappable */
+    @media(max-width:480px) {
+      .check-cell { width:40px; height:40px; min-width:44px; min-height:44px; font-size:18px; }
+    }
+    .check-cell:hover { border-color:var(--primary-lt); background:var(--accent2); }
+    .check-cell.checked {
+      background: linear-gradient(135deg, var(--primary-lt), var(--primary));
+      border-color:var(--primary);
+      color:#fff;
+      box-shadow:0 2px 8px rgba(45,106,79,.28);
+    }
+
+    /* Day header with today highlight */
+    .day-header.today {
+      color:var(--primary);
+      font-weight:700;
+      position:relative;
+    }
+    .day-header.today::after {
+      content:'•'; display:block; text-align:center;
+      font-size:1rem; line-height:.8; color:var(--primary-lt);
+    }
+
+    /* Progress bar per task */
+    .task-progress {
+      height:3px; background:var(--bg2);
+      border-radius:99px; margin-top:3px; overflow:hidden;
+    }
+    .task-progress-fill {
+      height:100%;
+      background:linear-gradient(90deg,var(--primary-lt),var(--primary));
+      border-radius:99px; transition:width .4s ease;
+    }
+
+    /* ─────────── CHART SECTION ─────────── */
+    .chart-container {
+      position:relative; height:220px; width:100%; margin:0 auto;
+    }
+    /* MOBILE: Adjust chart height for mobile */
+    @media(max-width:768px) {
+      .chart-container { height:200px; }
+    }
+    @media(max-width:480px) {
+      .chart-container { height:180px; }
+    }
+
+    /* ─────────── EFFICIENCY DISPLAY ─────────── */
+    .efficiency-row {
+      display:flex; gap:14px; margin-top:20px;
+    }
+    /* MOBILE: Stack efficiency boxes */
+    @media(max-width:480px) {
+      .efficiency-row { gap:10px; }
+    }
+    .eff-box {
+      flex:1; padding:16px 18px;
+      background: linear-gradient(135deg, var(--surface2), var(--accent2));
+      border:1.5px solid var(--border);
+      border-radius:var(--radius-sm);
+      text-align:center;
+    }
+    /* MOBILE: Increase eff box padding */
+    @media(max-width:480px) {
+      .eff-box { padding:18px 16px; }
+    }
+    .eff-box .eff-val {
+      font-family:'DM Serif Display',serif;
+      font-size:1.8rem; color:var(--primary);
+    }
+    /* MOBILE: Scale down eff values */
+    @media(max-width:480px) {
+      .eff-box .eff-val { font-size:1.4rem; }
+    }
+    .eff-box .eff-label {
+      font-size:.73rem; color:var(--text-muted);
+      text-transform:uppercase; letter-spacing:.07em; margin-top:3px;
+    }
+
+    /* ─────────── MOTIVATIONAL CARD ─────────── */
+    .motive-card {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dk) 100%);
+      border-radius:var(--radius);
+      padding:24px;
+      color:#fff;
+      position:relative; overflow:hidden;
+    }
+    .motive-card::before {
+      content:'';
+      position:absolute; width:180px; height:180px; right:-40px; top:-40px;
+      border-radius:50%; background:rgba(255,255,255,.07);
+    }
+    .motive-card::after {
+      content:'';
+      position:absolute; width:100px; height:100px; left:-20px; bottom:-30px;
+      border-radius:50%; background:rgba(255,255,255,.05);
+    }
+    .motive-emoji { font-size:2rem; margin-bottom:10px; }
+    .motive-text {
+      font-family:'DM Serif Display',serif; font-size:1.1rem;
+      line-height:1.4; margin-bottom:8px;
+    }
+    .motive-sub { font-size:.82rem; opacity:.75; }
+
+    /* ─────────── PROGRESS BARS ─────────── */
+    .prog-label { font-size:.83rem; color:var(--text-muted); margin-bottom:6px; display:flex; justify-content:space-between; }
+    .prog-bar {
+      height:10px; background:var(--bg2); border-radius:99px; overflow:hidden; margin-bottom:16px;
+    }
+    .prog-fill {
+      height:100%; border-radius:99px;
+      background:linear-gradient(90deg, var(--primary-lt), var(--primary));
+      transition:width .5s cubic-bezier(.22,1,.36,1);
+    }
+
+    /* ─────────── SIDEBAR ─────────── */
+    .sidebar { display:flex; flex-direction:column; gap:22px; }
+
+    /* ─────────── EMPTY STATES ─────────── */
+    .empty-state {
+      text-align:center; padding:32px 16px; color:var(--text-muted);
+    }
+    .empty-state .empty-icon { font-size:2.5rem; margin-bottom:12px; opacity:.5; }
+    .empty-state p { font-size:.88rem; }
+
+    /* ─────────── TOAST ─────────── */
+    #toast {
+      position:fixed; bottom:28px; left:50%; transform:translateX(-50%) translateY(80px);
+      background:var(--primary-dk); color:#fff;
+      padding:12px 24px; border-radius:99px;
+      font-size:.88rem; font-weight:500;
+      box-shadow:0 8px 24px rgba(0,0,0,.22);
+      z-index:9999; transition:transform .3s cubic-bezier(.22,1,.36,1);
+      pointer-events:none;
+    }
+    #toast.show { transform:translateX(-50%) translateY(0); }
+
+    /* ─────────── SECTION LABEL ─────────── */
+    .section-divider {
+      font-size:.72rem; text-transform:uppercase; letter-spacing:.1em;
+      color:var(--text-muted); padding:0 2px 10px;
+      border-bottom:1px solid var(--border);
+      margin-bottom:18px;
+    }
+
+    /* ─────────── BUTTON SECONDARY ─────────── */
+    .btn-secondary {
+      padding:9px 18px; border:1.5px solid var(--border);
+      border-radius:var(--radius-sm); background:var(--surface2);
+      color:var(--text-muted); font-family:'DM Sans',sans-serif; font-size:.85rem;
+      cursor:pointer; transition:all .2s;
+    }
+    .btn-secondary:hover { border-color:var(--primary-lt); color:var(--primary); background:var(--accent2); }
+
+    /* Logout button */
+    .btn-logout {
+      width:100%; padding:11px; border:1.5px solid rgba(214,40,40,.25);
+      border-radius:var(--radius-sm); background:transparent;
+      color:var(--danger); font-family:'DM Sans',sans-serif; font-size:.88rem;
+      cursor:pointer; transition:all .2s; margin-top:auto;
+    }
+    .btn-logout:hover { background:rgba(214,40,40,.08); }
+
+    /* ─────────── ANIMATIONS ─────────── */
+    .card { animation: fadeCard .4s ease both; }
+    @keyframes fadeCard {
+      from { opacity:0; transform:translateY(16px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .card:nth-child(1){animation-delay:.05s}
+    .card:nth-child(2){animation-delay:.10s}
+    .card:nth-child(3){animation-delay:.15s}
+
+    /* Sidebar stagger */
+    .sidebar .card:nth-child(1){animation-delay:.08s}
+    .sidebar .card:nth-child(2){animation-delay:.14s}
+    .sidebar .card:nth-child(3){animation-delay:.20s}
+    .sidebar .card:nth-child(4){animation-delay:.26s}
+
+    /* RESPONSIVE BREAKPOINTS */
+    /* Tablet */
+    @media(max-width:768px){
+      .topbar { padding:0 16px; }
+      .auth-card { padding:32px 20px 28px; }
+    }
+    /* Mobile */
+    @media(max-width:600px){
+      .topbar { padding:0 16px; }
+      .main-grid { padding:16px 12px 48px; gap:18px; }
+      .auth-card { padding:32px 20px 28px; }
+      .stats-row { grid-template-columns:1fr 1fr; }
+    }
+    @media(max-width:480px) {
+      body { font-size:14px; }
+      .topbar { padding:0 12px; }
+      .main-grid { padding:14px 10px 40px; gap:14px; }
+      .auth-card { padding:28px 16px 24px; border-radius:16px; }
+      .btn-primary { padding:16px; font-size:.95rem; min-height:48px; }
+      .task-actions button { width:32px; height:32px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ╔══════════════════════════════════════════╗
+     ║            AUTH SCREEN                   ║
+     ╚══════════════════════════════════════════╝ -->
+<div id="auth-screen">
+  <div class="auth-bg-decor">
+    <span></span><span></span><span></span>
+  </div>
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="leaf">🌿</div>
+      <div>
+        <h1>Performance Tracker</h1>
+        <small>Habit & Productivity Dashboard</small>
+      </div>
+    </div>
+
+    <!-- Tab switcher -->
+    <div class="tab-switcher">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <!-- Login Form -->
+    <div id="login-form">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="login-user" placeholder="Enter username" autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="login-pass" placeholder="Enter password" autocomplete="current-password" />
+      </div>
+      <div id="login-error" class="form-error hidden"></div>
+      <button class="btn-primary" onclick="doLogin()">Sign In →</button>
+    </div>
+
+    <!-- Register Form -->
+    <div id="register-form" class="hidden">
+      <div class="form-group">
+        <label>Display Name</label>
+        <input type="text" id="reg-name" placeholder="e.g. Alex" />
+      </div>
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="reg-user" placeholder="Choose a username" autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="reg-pass" placeholder="At least 4 characters" autocomplete="new-password" />
+      </div>
+      <div id="reg-error" class="form-error hidden"></div>
+      <button class="btn-primary" onclick="doRegister()">Create Account →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ╔══════════════════════════════════════════╗
+     ║               MAIN APP                   ║
+     ╚══════════════════════════════════════════╝ -->
+<div id="app">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">🌿</div>
+      <span class="topbar-title">Performance Tracker</span>
+    </div>
+    <div class="topbar-right">
+      <span class="topbar-greeting">Hello, <strong id="greeting-name">—</strong></span>
+      <!-- Theme toggle -->
+      <button class="icon-btn" id="theme-toggle" title="Toggle theme" onclick="toggleTheme()">🌙</button>
+      <!-- Logout -->
+      <button class="icon-btn" title="Logout" onclick="doLogout()">🚪</button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT GRID -->
+  <div class="main-grid">
+
+    <!-- ════════════ LEFT COLUMN ════════════ -->
+    <div style="display:flex;flex-direction:column;gap:26px;">
+
+      <!-- STAT CARDS -->
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-today">—</div>
+          <div class="stat-label">Today's Efficiency</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-weekly">—</div>
+          <div class="stat-label">Weekly Average</div>
+        </div>
+        <div class="stat-card streak">
+          <div class="stat-val" id="stat-streak">0🔥</div>
+          <div class="stat-label">Day Streak</div>
+        </div>
+      </div>
+
+      <!-- TASK MANAGER CARD -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📋</span> My Tasks</div>
+        <div class="task-input-row">
+          <input type="text" id="new-task-input" placeholder="Add a new task…" maxlength="60"
+                 onkeydown="if(event.key==='Enter') addTask()" />
+          <button class="btn-add" onclick="addTask()">+ Add</button>
+        </div>
+        <div class="task-list" id="task-list"></div>
+        <div id="task-empty" class="empty-state">
+          <div class="empty-icon">📝</div>
+          <p>No tasks yet. Add one above!</p>
+        </div>
+      </div>
+
+      <!-- WEEKLY TABLE CARD -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📅</span> Weekly Tracker
+          <small style="font-family:'DM Sans',sans-serif;font-size:.75rem;color:var(--text-muted);font-weight:400;margin-left:auto;">Last 7 days</small>
+        </div>
+        <div class="table-wrap">
+          <table id="weekly-table">
+            <thead id="table-head"></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <div id="table-empty" class="empty-state hidden">
+          <div class="empty-icon">📅</div>
+          <p>Add tasks above to start tracking!</p>
+        </div>
+      </div>
+
+      <!-- GRAPH CARD -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📈</span> 30-Day Performance</div>
+        <div class="chart-container">
+          <canvas id="perf-chart"></canvas>
+        </div>
+        <!-- Efficiency Summary -->
+        <div class="efficiency-row">
+          <div class="eff-box">
+            <div class="eff-val" id="eff-weekly">—%</div>
+            <div class="eff-label">Weekly Avg</div>
+          </div>
+          <div class="eff-box">
+            <div class="eff-val" id="eff-monthly">—%</div>
+            <div class="eff-label">Monthly Efficiency</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /left column -->
+
+    <!-- ════════════ SIDEBAR ════════════ -->
+    <div class="sidebar">
+
+      <!-- MOTIVATIONAL CARD -->
+      <div class="motive-card">
+        <div class="motive-emoji" id="motive-emoji">🌱</div>
+        <div class="motive-text" id="motive-text">Start your day strong!</div>
+        <div class="motive-sub" id="motive-sub">Complete your tasks to unlock insights.</div>
+      </div>
+
+      <!-- TASK PROGRESS SIDEBAR -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📊</span> Task Progress</div>
+        <div class="section-divider">Today's completion</div>
+        <div id="task-progress-bars"></div>
+        <div id="task-prog-empty" class="empty-state">
+          <div class="empty-icon">🎯</div>
+          <p>Add tasks to see progress!</p>
+        </div>
+      </div>
+
+      <!-- STREAK DETAILS -->
+      <div class="card">
+        <div class="card-title"><span class="icon">🔥</span> Streak & Stats</div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div class="prog-label">
+              <span>Current Streak</span>
+              <span id="streak-days-label">0 days</span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" id="streak-prog" style="width:0%"></div></div>
+          </div>
+          <div>
+            <div class="prog-label">
+              <span>Today's Tasks Done</span>
+              <span id="today-done-label">0/0</span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" id="today-prog" style="width:0%"></div></div>
+          </div>
+          <div>
+            <div class="prog-label">
+              <span>30-Day Consistency</span>
+              <span id="consistency-label">0%</span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" id="consistency-prog" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+          <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em;">Best Streak Ever</div>
+          <div style="font-family:'DM Serif Display',serif;font-size:1.6rem;color:var(--streak);" id="best-streak">0 🔥</div>
+        </div>
+      </div>
+
+      <!-- DATA MANAGEMENT -->
+      <div class="card">
+        <div class="card-title"><span class="icon">⚙️</span> Data</div>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:14px;line-height:1.55;">
+          Your data is saved locally in this browser. 30 days of history retained.
+        </p>
+        <button class="btn-secondary" style="width:100%;margin-bottom:8px;" onclick="exportData()">📤 Export JSON</button>
+        <button class="btn-logout" onclick="clearUserData()">🗑️ Clear My Data</button>
+      </div>
+
+    </div><!-- /sidebar -->
+  </div><!-- /main-grid -->
+</div><!-- /#app -->
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- ╔══════════════════════════════════════════╗
+     ║              JAVASCRIPT                  ║
+     ╚══════════════════════════════════════════╝ -->
+<script>
+/* ═══════════════════════════════════════════════
+   CONSTANTS & STATE
+═══════════════════════════════════════════════ */
+const STORE_KEY = 'greentrack_users';
+const SESSION_KEY = 'greentrack_session';
+let currentUser = null;  // username string
+let userData = null;     // user's data object
+let perfChart = null;    // Chart.js instance
+
+/* ═══════════════════════════════════════════════
+   DATE HELPERS
+═══════════════════════════════════════════════ */
+// Returns YYYY-MM-DD using LOCAL time (not UTC).
+// toISOString() is UTC-based — in IST (UTC+5:30) it gives the wrong date
+// between midnight and 5:30 AM, which breaks streak and stats for Indian users.
+function dateKey(d) {
+  const y   = d.getFullYear();
+  const m   = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+// Returns array of last N date keys (oldest first)
+function lastNDays(n) {
+  const arr = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    arr.push(dateKey(d));
+  }
+  return arr;
+}
+// Format: "Mon 23" style
+function shortDateLabel(dk) {
+  const d = new Date(dk + 'T00:00:00');
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  return days[d.getDay()] + ' ' + d.getDate();
+}
+function todayKey() { return dateKey(new Date()); }
+
+/* ═══════════════════════════════════════════════
+   LOCALSTORAGE HELPERS
+═══════════════════════════════════════════════ */
+function getAllUsers() {
+  return JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+}
+function saveAllUsers(users) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(users));
+}
+function getUserData(username) {
+  const users = getAllUsers();
+  return users[username] || null;
+}
+function saveCurrentUser() {
+  const users = getAllUsers();
+  users[currentUser] = userData;
+  saveAllUsers(users);
+}
+// Prune history older than 60 days to save space
+function pruneHistory() {
+  const cutoff = dateKey(new Date(Date.now() - 60 * 86400000));
+  const keys = Object.keys(userData.history || {});
+  keys.forEach(k => { if (k < cutoff) delete userData.history[k]; });
+}
+
+/* ═══════════════════════════════════════════════
+   AUTH LOGIC
+═══════════════════════════════════════════════ */
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0 && tab==='login')||(i===1 && tab==='register')));
+  document.getElementById('login-form').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('register-form').classList.toggle('hidden', tab !== 'register');
+}
+
+function showAuthError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+function doLogin() {
+  const u = document.getElementById('login-user').value.trim().toLowerCase();
+  const p = document.getElementById('login-pass').value;
+  if (!u || !p) return showAuthError('login-error', 'Please fill in all fields.');
+  const users = getAllUsers();
+  if (!users[u] || users[u].password !== btoa(p)) return showAuthError('login-error', 'Invalid username or password.');
+  startSession(u);
+}
+
+function doRegister() {
+  const name = document.getElementById('reg-name').value.trim();
+  const u = document.getElementById('reg-user').value.trim().toLowerCase();
+  const p = document.getElementById('reg-pass').value;
+  if (!name || !u || !p) return showAuthError('reg-error', 'Please fill in all fields.');
+  if (p.length < 4) return showAuthError('reg-error', 'Password must be at least 4 characters.');
+  if (!/^[a-z0-9_]+$/.test(u)) return showAuthError('reg-error', 'Username: letters, numbers, underscore only.');
+  const users = getAllUsers();
+  if (users[u]) return showAuthError('reg-error', 'Username already taken.');
+  users[u] = {
+    password: btoa(p),
+    displayName: name,
+    tasks: [],
+    history: {},
+    bestStreak: 0,
+    createdAt: todayKey()
+  };
+  saveAllUsers(users);
+  toast('Account created! Welcome, ' + name + ' 🌿');
+  switchTab('login');
+  document.getElementById('login-user').value = u;
+}
+
+function startSession(username) {
+  currentUser = username;
+  userData = getUserData(username);
+  localStorage.setItem(SESSION_KEY, username);
+  // show app, hide auth
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('app').classList.add('visible');
+  document.getElementById('greeting-name').textContent = userData.displayName || username;
+  // restore theme
+  if (localStorage.getItem('gt_theme') === 'dark') applyTheme('dark');
+  initApp();
+}
+
+function doLogout() {
+  saveCurrentUser();
+  currentUser = null; userData = null;
+  localStorage.removeItem(SESSION_KEY);
+  if (perfChart) { perfChart.destroy(); perfChart = null; }
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('auth-screen').classList.remove('hidden');
+}
+
+function clearUserData() {
+  if (!confirm('Clear ALL your tasks and history? This cannot be undone.')) return;
+  userData.tasks = [];
+  userData.history = {};
+  userData.bestStreak = 0;
+  saveCurrentUser();
+  renderAll();
+  toast('Data cleared 🗑️');
+}
+
+/* ═══════════════════════════════════════════════
+   MOTIVATIONAL MESSAGES
+   MUST live above the checkSession() IIFE below.
+   Reason: checkSession() fires immediately on parse and calls startSession()
+   → initApp() → renderStats() → getMotivation() → reads MOTIVES.
+   const bindings are in the Temporal Dead Zone until their initializer line
+   is reached — placing MOTIVES after the IIFE caused:
+     "ReferenceError: Cannot access 'MOTIVES' before initialization"
+═══════════════════════════════════════════════ */
+const MOTIVES = [
+  { min:0,  max:20,  emoji:'🌱', text:'Every journey begins with a single step.', sub:'Mark your first task done today!' },
+  { min:21, max:40,  emoji:'🌿', text:'You\'re warming up — keep the momentum going!', sub:'A little progress each day adds up to big results.' },
+  { min:41, max:60,  emoji:'🍃', text:'Halfway there — you\'re doing great!', sub:'Consistency is the key to lasting change.' },
+  { min:61, max:80,  emoji:'🌲', text:'Impressive focus! The forest grows strong.', sub:'You\'re building a powerful habit streak.' },
+  { min:81, max:99,  emoji:'🏆', text:'Almost perfect — what a day!', sub:'You\'re in the top tier of achievers today.' },
+  { min:100,max:100, emoji:'⭐', text:'Perfect day! Absolutely legendary!', sub:'100% efficiency. You crushed it today!' },
+];
+function getMotivation(eff) {
+  if (eff === null) return MOTIVES[0];
+  return MOTIVES.find(m => eff >= m.min && eff <= m.max) || MOTIVES[0];
+}
+
+// Auto-login if session exists
+(function checkSession() {
+  const saved = localStorage.getItem(SESSION_KEY);
+  if (saved && getUserData(saved)) startSession(saved);
+})();
+
+/* ═══════════════════════════════════════════════
+   THEME TOGGLE
+═══════════════════════════════════════════════ */
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : '');
+  document.getElementById('theme-toggle').textContent = t === 'dark' ? '☀️' : '🌙';
+  localStorage.setItem('gt_theme', t);
+  // Theme change requires a full chart rebuild because the canvas gradient
+  // is baked at creation time and cannot be changed via chart.update().
+  // Guard: only rebuild if user is logged in and chart exists.
+  if (userData && perfChart) {
+    perfChart.destroy();
+    perfChart = null;
+    // RAF ensures CSS variables have propagated before Chart.js reads colors
+    requestAnimationFrame(() => buildChart());
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   TASK MANAGEMENT
+═══════════════════════════════════════════════ */
+function addTask() {
+  const input = document.getElementById('new-task-input');
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  if (userData.tasks.find(t => t.name.toLowerCase() === name.toLowerCase())) {
+    return toast('Task already exists!');
+  }
+  if (userData.tasks.length >= 20) return toast('Max 20 tasks allowed.');
+  userData.tasks.push({ id: Date.now().toString(), name });
+  input.value = '';
+  saveCurrentUser();
+  renderAll();
+  toast('Task added ✔');
+}
+
+function deleteTask(id) {
+  if (!confirm('Remove this task?')) return;
+  userData.tasks = userData.tasks.filter(t => t.id !== id);
+  // Also remove from history
+  Object.keys(userData.history).forEach(dk => {
+    if (userData.history[dk]) delete userData.history[dk][id];
+  });
+  saveCurrentUser();
+  renderAll();
+  toast('Task removed');
+}
+
+function startEdit(id) {
+  const row = document.querySelector(`.task-item[data-id="${id}"]`);
+  if (!row) return;
+  const nameEl = row.querySelector('.task-name');
+  const task = userData.tasks.find(t => t.id === id);
+  nameEl.innerHTML = `<input type="text" value="${task.name}" maxlength="60" onblur="saveEdit('${id}',this.value)" onkeydown="if(event.key==='Enter')this.blur()" />`;
+  nameEl.querySelector('input').focus();
+}
+function saveEdit(id, newName) {
+  const n = newName.trim();
+  if (!n) return renderTaskList();
+  const task = userData.tasks.find(t => t.id === id);
+  if (task) { task.name = n; saveCurrentUser(); renderAll(); }
+}
+
+/* ═══════════════════════════════════════════════
+   COMPLETION TOGGLE
+═══════════════════════════════════════════════ */
+function toggleCompletion(taskId, dk) {
+  if (!userData.history[dk]) userData.history[dk] = {};
+  userData.history[dk][taskId] = !userData.history[dk][taskId];
+  saveCurrentUser();
+  pruneHistory();
+  renderAll();
+}
+
+function isComplete(taskId, dk) {
+  return !!(userData.history[dk] && userData.history[dk][taskId]);
+}
+
+/* ═══════════════════════════════════════════════
+   EFFICIENCY CALCULATIONS
+═══════════════════════════════════════════════ */
+// Returns % efficiency for a given date key (0-100 or null if no tasks)
+function efficiencyForDay(dk) {
+  const total = userData.tasks.length;
+  if (total === 0) return null;
+  const done = userData.tasks.filter(t => isComplete(t.id, dk)).length;
+  return Math.round((done / total) * 100);
+}
+
+// Returns average efficiency over given date keys (ignores nulls)
+function avgEfficiency(dks) {
+  const vals = dks.map(dk => efficiencyForDay(dk)).filter(v => v !== null);
+  if (!vals.length) return null;
+  return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+}
+
+// Streak = consecutive past days with >0% efficiency.
+// Today is intentionally excluded while it's still in progress —
+// we look back starting from yesterday so the streak isn't broken
+// just because the user hasn't finished today's tasks yet.
+function calcStreak() {
+  let streak = 0;
+  // Start from yesterday (i=1). Only count today (i=0) if it already has
+  // some completions — but never break the chain because of an incomplete today.
+  const todayEff = efficiencyForDay(todayKey());
+  const startIdx = (todayEff !== null && todayEff > 0) ? 0 : 1;
+
+  for (let i = startIdx; i < 365; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk  = dateKey(d);
+    const eff = efficiencyForDay(dk);
+    if (eff === null || eff === 0) break; // gap in streak — stop counting
+    streak++;
+  }
+
+  // Persist best-ever streak
+  if (streak > (userData.bestStreak || 0)) {
+    userData.bestStreak = streak;
+    saveCurrentUser();
+  }
+  return streak;
+}
+
+/* ═══════════════════════════════════════════════
+   RENDER FUNCTIONS
+═══════════════════════════════════════════════ */
+function renderAll() {
+  renderTaskList();
+  renderWeeklyTable();
+  renderStats();
+  renderProgressBars();
+  buildChart();
+}
+
+/* ── Task List ── */
+function renderTaskList() {
+  const list = document.getElementById('task-list');
+  const empty = document.getElementById('task-empty');
+  if (!userData.tasks.length) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  list.innerHTML = userData.tasks.map(task => `
+    <div class="task-item" data-id="${task.id}">
+      <div class="task-dot"></div>
+      <div class="task-name">${escHtml(task.name)}</div>
+      <div class="task-actions">
+        <button class="btn-edit" title="Edit" onclick="startEdit('${task.id}')">✏️</button>
+        <button class="btn-delete" title="Delete" onclick="deleteTask('${task.id}')">🗑️</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ── Weekly Table ── */
+function renderWeeklyTable() {
+  const head = document.getElementById('table-head');
+  const body = document.getElementById('table-body');
+  const emptyEl = document.getElementById('table-empty');
+
+  if (!userData.tasks.length) {
+    head.innerHTML = ''; body.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+  emptyEl.classList.add('hidden');
+
+  const days7 = lastNDays(7);
+  const today = todayKey();
+
+  // Header row
+  const dayNames = days7.map(dk => {
+    const d = new Date(dk + 'T00:00:00');
+    const dayLabels = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const isToday = dk === today;
+    return `<th class="day-header${isToday?' today':''}">
+      ${dayLabels[d.getDay()]}<br><small>${d.getDate()}</small>
+    </th>`;
+  });
+  head.innerHTML = `<tr><th>Task</th>${dayNames.join('')}</tr>`;
+
+  // Task rows
+  body.innerHTML = userData.tasks.map(task => {
+    const cells = days7.map(dk => {
+      const done = isComplete(task.id, dk);
+      return `<td>
+        <div class="check-cell ${done?'checked':''}" onclick="toggleCompletion('${task.id}','${dk}')" title="${dk}">
+          ${done ? '✓' : ''}
+        </div>
+      </td>`;
+    }).join('');
+    // Weekly completion % for this task
+    const doneCount = days7.filter(dk => isComplete(task.id, dk)).length;
+    const pct = Math.round((doneCount / 7) * 100);
+    return `<tr>
+      <td>
+        <div>${escHtml(task.name)}</div>
+        <div class="task-progress"><div class="task-progress-fill" style="width:${pct}%"></div></div>
+      </td>
+      ${cells}
+    </tr>`;
+  }).join('');
+}
+
+/* ── Stats & Sidebar ── */
+function renderStats() {
+  const today = todayKey();
+  const days7 = lastNDays(7);
+  const days30 = lastNDays(30);
+
+  const todayEff = efficiencyForDay(today);
+  const weekEff  = avgEfficiency(days7);
+  const monthEff = avgEfficiency(days30);
+  const streak   = calcStreak();
+
+  // Top stat cards
+  document.getElementById('stat-today').textContent = todayEff !== null ? todayEff + '%' : '—';
+  document.getElementById('stat-weekly').textContent = weekEff !== null ? weekEff + '%' : '—';
+  document.getElementById('stat-streak').textContent = streak + (streak > 0 ? '🔥' : '');
+
+  // Efficiency row under chart
+  document.getElementById('eff-weekly').textContent  = weekEff !== null ? weekEff + '%' : '—';
+  document.getElementById('eff-monthly').textContent = monthEff !== null ? monthEff + '%' : '—';
+
+  // Motivational card
+  const motiv = getMotivation(todayEff);
+  document.getElementById('motive-emoji').textContent = motiv.emoji;
+  document.getElementById('motive-text').textContent  = motiv.text;
+  document.getElementById('motive-sub').textContent   = motiv.sub;
+
+  // Streak sidebar
+  const MAX_SHOW_STREAK = 30;
+  document.getElementById('streak-days-label').textContent = streak + ' days';
+  document.getElementById('streak-prog').style.width = Math.min(100, (streak / MAX_SHOW_STREAK) * 100) + '%';
+  document.getElementById('best-streak').textContent = (userData.bestStreak || 0) + ' 🔥';
+
+  // Today progress
+  const total = userData.tasks.length;
+  const done  = total ? userData.tasks.filter(t => isComplete(t.id, today)).length : 0;
+  document.getElementById('today-done-label').textContent = done + '/' + total;
+  document.getElementById('today-prog').style.width = total ? (done/total*100) + '%' : '0%';
+
+  // 30-day consistency = days with ≥50% efficiency
+  const consistent = days30.filter(dk => {
+    const e = efficiencyForDay(dk);
+    return e !== null && e >= 50;
+  }).length;
+  const consistency = Math.round((consistent / 30) * 100);
+  document.getElementById('consistency-label').textContent = consistency + '%';
+  document.getElementById('consistency-prog').style.width = consistency + '%';
+}
+
+/* ── Progress Bars (sidebar) ── */
+function renderProgressBars() {
+  const container = document.getElementById('task-progress-bars');
+  const emptyEl   = document.getElementById('task-prog-empty');
+  const today = todayKey();
+
+  if (!userData.tasks.length) {
+    container.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+  emptyEl.classList.add('hidden');
+
+  container.innerHTML = userData.tasks.map(task => {
+    const done = isComplete(task.id, today);
+    return `
+      <div class="prog-label">
+        <span>${escHtml(task.name)}</span>
+        <span>${done ? '✅' : '⬜'}</span>
+      </div>
+      <div class="prog-bar">
+        <div class="prog-fill" style="width:${done?100:0}%"></div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════════
+   CHART (Chart.js)
+   Strategy:
+     • First call (perfChart === null): create the chart.
+       Canvas must have layout dimensions at this point — see initApp().
+     • Subsequent calls (perfChart exists): update data in place with
+       chart.update() — no destroy, no canvas-dimension risk, no flicker.
+     • Theme change (applyTheme): explicitly destroys and sets perfChart=null
+       before calling buildChart() so the gradient is rebuilt with new colors.
+═══════════════════════════════════════════════ */
+function buildChart() {
+  const canvas = document.getElementById('perf-chart');
+  if (!canvas) return;
+
+  const days30 = lastNDays(30);
+  const labels = days30.map(dk => shortDateLabel(dk));
+  const data   = days30.map(dk => {
+    const e = efficiencyForDay(dk);
+    return e !== null ? e : 0;
+  });
+
+  const isDark     = document.documentElement.getAttribute('data-theme') === 'dark';
+  const gridColor  = isDark ? 'rgba(82,183,136,.12)' : 'rgba(45,106,79,.08)';
+  const labelColor = isDark ? '#74c69d' : '#52796f';
+  const lineColor  = isDark ? '#52b788' : '#2d6a4f';
+  const gradStart  = isDark ? 'rgba(82,183,136,.5)' : 'rgba(45,106,79,.35)';
+
+  // ── UPDATE path: chart already exists ──────────────────────────────────
+  // Mutate the existing chart's data and call .update() — avoids recreating
+  // the canvas context and triggering dimension issues on hot renders.
+  if (perfChart) {
+    perfChart.data.labels                         = labels;
+    perfChart.data.datasets[0].data              = data;
+    perfChart.data.datasets[0].borderColor       = lineColor;
+    perfChart.data.datasets[0].pointBackgroundColor = lineColor;
+    perfChart.options.scales.x.ticks.color       = labelColor;
+    perfChart.options.scales.x.grid.color        = gridColor;
+    perfChart.options.scales.y.ticks.color       = labelColor;
+    perfChart.options.scales.y.grid.color        = gridColor;
+    perfChart.update('active');
+    return;
+  }
+
+  // ── CREATE path: first render ───────────────────────────────────────────
+  // At this point the canvas MUST have non-zero layout dimensions.
+  // initApp() defers this call with requestAnimationFrame() to guarantee that.
+  const ctx  = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 200);
+  grad.addColorStop(0, gradStart);
+  grad.addColorStop(1, 'rgba(45,106,79,0)');
+
+  perfChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Efficiency %',
+        data,
+        borderColor: lineColor,
+        borderWidth: 2.5,
+        pointBackgroundColor: lineColor,
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 7,
+        fill: true,
+        backgroundColor: grad,
+        tension: 0.4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 700, easing: 'easeInOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: isDark ? '#132218' : '#fff',
+          borderColor: lineColor,
+          borderWidth: 1.5,
+          titleColor: labelColor,
+          bodyColor: labelColor,
+          padding: 10,
+          callbacks: {
+            label: ctx => ` ${ctx.raw}% efficiency`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: {
+            color: labelColor, font: { family:'DM Sans', size:10 },
+            maxTicksLimit: 8, maxRotation: 0
+          },
+          grid: { color: gridColor }
+        },
+        y: {
+          min: 0, max: 100,
+          ticks: {
+            color: labelColor, font: { family:'DM Sans', size:10 },
+            callback: v => v + '%', stepSize: 25
+          },
+          grid: { color: gridColor }
+        }
+      }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   EXPORT DATA
+═══════════════════════════════════════════════ */
+function exportData() {
+  const exportObj = {
+    user: userData.displayName,
+    exportedAt: new Date().toISOString(),
+    tasks: userData.tasks,
+    history: userData.history,
+  };
+  const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'performance-tracker-data.json';
+  a.click(); URL.revokeObjectURL(url);
+  toast('Data exported 📤');
+}
+
+/* ═══════════════════════════════════════════════
+   TOAST NOTIFICATION
+═══════════════════════════════════════════════ */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+/* ═══════════════════════════════════════════════
+   UTILITY
+═══════════════════════════════════════════════ */
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ═══════════════════════════════════════════════
+   APP INIT
+═══════════════════════════════════════════════ */
+function initApp() {
+  if (!userData.history) userData.history = {};
+  if (!userData.tasks)   userData.tasks   = [];
+  pruneHistory();
+  // Render all UI panels immediately (they don't depend on canvas dimensions)
+  renderTaskList();
+  renderWeeklyTable();
+  renderStats();
+  renderProgressBars();
+  // CRITICAL: Defer the FIRST chart build to the next animation frame.
+  // classList.add('visible') triggers display:block but the browser hasn't
+  // laid out the page yet — the canvas clientWidth is still 0 at this point.
+  // requestAnimationFrame() waits until the browser has painted once,
+  // guaranteeing the canvas has real dimensions for Chart.js to render into.
+  requestAnimationFrame(() => buildChart());
+}
+
+// Allow Enter key on login
+document.getElementById('login-pass').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doLogin();
+});
+</script>
+</body>
+</html>
